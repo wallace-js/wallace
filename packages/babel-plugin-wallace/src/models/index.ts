@@ -6,5 +6,6 @@ export {
   TagNode,
   DynamicTextNode,
   PlainTextNode,
-  VisibilityToggle
+  VisibilityToggle,
+  Watch
 } from "./node";

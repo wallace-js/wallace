@@ -24,7 +24,8 @@ describe("Conditional directive not allowed", () => {
       );
     `;
     expect(code).toCompileWithError(
-      "The `if` directive may not be used on repeated elements."
+      "The `if` directive may not be used on repeated elements. Pass an empty array " +
+        "instead, e.g. `models={show ? items : []}`, or put `if` on a wrapper element."
     );
   });
 });

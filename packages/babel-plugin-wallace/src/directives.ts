@@ -165,6 +165,12 @@ class IfDirective extends Directive {
   static valueMode: ValueMode = ValueMode.ExpressionRequired;
   static qualifierMode: QualifierMode = QualifierMode.NotAllowed;
   static allowOnNested = true;
+  validateLocation(node: TagNode, constructor: typeof Directive) {
+    if (node.isRepeatedComponent) {
+      error(node.path, ERROR_MESSAGES.IF_NOT_ALLOWED_ON_REPEATED_ELEMENT);
+    }
+    super.validateLocation(node, constructor);
+  }
   apply(node: TagNode, value: NodeValue, _qualifier: Qualifier, _base: string) {
     node.setVisibilityToggle(value.expression, false, true);
   }

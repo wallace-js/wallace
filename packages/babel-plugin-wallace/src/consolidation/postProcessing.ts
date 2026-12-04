@@ -9,6 +9,7 @@ import { ComponentDefinitionData } from "./ComponentDefinitionData";
  */
 export function postProcessing(componentDefinition: ComponentDefinitionData) {
   const { watches, parts } = componentDefinition;
+  moveLateWatches(watches);
   const nestedCounts = {};
   watches.forEach((watch, index) => {
     // A nested or repeated component has no element of its own, so its address is
@@ -17,8 +18,13 @@ export function postProcessing(componentDefinition: ComponentDefinitionData) {
     nestedCounts[index] =
       isNestedComponent || isRepeatedComponent
         ? 0
-        : watches.slice(index).filter(w => arrayStartsWith(watch.address, w.address))
-            .length;
+        : watches
+            .slice(index + 1)
+            .filter(
+              w =>
+                arrayStartsWith(watch.address, w.address) ||
+                (w.late && w.node === watch.node)
+            ).length;
   });
   watches.forEach((watch, index) => {
     if (watch.shieldInfo) {
@@ -36,4 +42,22 @@ export function postProcessing(componentDefinition: ComponentDefinitionData) {
       t.numericLiteral(end || 0)
     );
   });
+}
+
+/**
+ * Moves each late watch after the watches of its node's descendants, which come
+ * straight after it. This keeps it inside the range skipped by a hidden ancestor.
+ */
+function moveLateWatches(watches: ComponentDefinitionData["watches"]) {
+  watches
+    .filter(watch => watch.late)
+    .forEach(watch => {
+      const from = watches.indexOf(watch);
+      let to = from + 1;
+      while (to < watches.length && arrayStartsWith(watch.address, watches[to].address)) {
+        to++;
+      }
+      watches.splice(from, 1);
+      watches.splice(to - 1, 0, watch);
+    });
 }

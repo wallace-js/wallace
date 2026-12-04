@@ -19,6 +19,9 @@ export const ERROR_MESSAGES = {
   DIRECTIVE_NOT_ALLOWED_ON_REPEATED_ELEMENT: (directive: string) => {
     return `The \`${directive}\` directive may not be used on repeated elements.`;
   },
+  IF_NOT_ALLOWED_ON_REPEATED_ELEMENT:
+    "The `if` directive may not be used on repeated elements. Pass an empty array " +
+    "instead, e.g. `models={show ? items : []}`, or put `if` on a wrapper element.",
   DIRECTIVE_ALREADY_DEFINED: (directive: string) => {
     return `The \`${directive}\` directive has already been defined on this node.`;
   },

@@ -19,12 +19,12 @@ Most of these are enforced by the compiler, but some fail **silently**, so follo
 
 1. **A component is a function whose body is a single JSX expression.** No statements, no hooks, no early returns. Prefer arrow functions with parentheses: `() => (<div></div>)`. Regular functions also work, so long as the body is only `return <div></div>;`. `() => { <div></div> }` is invalid (it returns nothing), as is any code before the `return`.
 2. **No JSX inside `{}` placeholders.** Never use `.map()` to create elements: use `<Item.repeat models={items} />`. Never use `&&` or a ternary to choose elements: use the `if` directive. Placeholders may contain any JavaScript that doesn't produce JSX, like `{items.map(i => i.name).join(", ")}`.
-3. **Event handlers use `on:eventname` and take the call, not a function.** Write `on:click`, `on:submit`, `on:keyup` etc. (any event name works, including custom events like `on:item-selected`). `onClick={...}` is deprecated and will become a compile error. The expression is copied into the listener. `on:click={hub.save()}` is correct. `on:click={() => hub.save()}` and `on:click={hub.save}` are compile errors, as they would do nothing. Use the `event` and `element` xargs to access the event or element: `on:submit={hub.add(event)}`.
+3. **Event handlers use `on:eventname` and take the call, not a function.** Write `on:click`, `on:submit`, `on:keyup` etc. (any event name works, including custom events like `on:item-selected`). `onClick={...}` is deprecated and will become a compile error. The expression is copied into the listener. `on:click={hub.save()}` is correct. `on:click={() => hub.save()}` and `on:click={hub.save}` are compile errors, as they would do nothing. Use the `event` and `element` xargs to access the event or element: `on:submit={hub.add(event)}`, or `on:submit={event.preventDefault()}` to just stop a form submitting.
 4. **Components receive one "model", not props.** Nest with `<Item model={x} />` and repeat with `<Item.repeat models={xs} />`. Nested components accept no regular attributes (`id`, `class`, etc.) and no children.
 5. **No literal objects in placeholders**: `model={{a: 1}}` and `style={{color: 'red'}}` are compile errors. Use a variable, or `style:color={x}`.
 6. **Nothing updates by itself.** The DOM only changes when `update()` (or `render()`) is called on a component or one of its ancestors, or when a `watch`ed model is modified. Calling `update()` on a component updates its whole subtree.
 7. **Use xargs, not `this`.** The second parameter must be destructured and may only contain `hub`, `model`, `self`, `event`, `element` and `stub`: `(task, { hub, self }) => (...)`.
-8. **The root element must be a normal element**, not a nested or repeated component, and may not have `if`. The `watch`, `assign` and `unique` directives may only go on the root element.
+8. **The root element must be a normal element**, not a nested or repeated component, and may not have `if`. A repeat may not have `if` either: use `models={show ? items : []}`. The `watch`, `assign` and `unique` directives may only go on the root element.
 9. **Nested components accept `if` but not `show`/`hide`. Repeated components accept neither.** Wrap them in an element and put the directive on that.
 10. **Each `assign` target holds one component.** If two components assign to the same property (e.g. `assign:component` on the root and on a section which also takes the controller as its model), it holds whichever rendered last, and the other **silently** stops updating. Use a different property for each, e.g. `assign:page` and `assign={hub.filters}`.
 
@@ -37,6 +37,7 @@ Most of these are enforced by the compiler, but some fail **silently**, so follo
 | `{cond && <Foo />}`, `{cond ? <A /> : <B />}`    | `<Foo if={cond} />`, `<A if={cond} /><B if={!cond} />`         |
 | `onClick={() => doThing(x)}`                     | `on:click={doThing(x)}`                                        |
 | `onClick={e => doThing(e)}`                      | `(_, { event }) => ... on:click={doThing(event)}`              |
+| `onSubmit={e => e.preventDefault()}`             | `(_, { event }) => ... on:submit={event.preventDefault()}`     |
 | `className="a"`                                  | `class="a"`                                                    |
 | `className={cond ? 'a' : ''}`                    | `toggle:a={cond}`                                              |
 | `style={{ color: c }}`                           | `style:color={c}`                                              |
@@ -270,7 +271,7 @@ const Greeting = ({ name }) => (
 
 ### Attributes
 
-Use HTML attribute names, not DOM property names: `for` not `htmlFor`, `class` not `className`, `readonly` not `readOnly`, `tabindex` not `tabIndex`, `maxlength` not `maxLength`, `colspan` not `colSpan` and so on. The DOM names are compile errors. A static value (`for="x"`) goes into the HTML, and a dynamic one (`for={x}`) sets the DOM property on each update (`element.htmlFor = x`). A dynamic value of `null` or `undefined` removes the attribute, so `maxlength={field.maxLength}` is fine when `maxLength` is optional.
+Use HTML attribute names, not DOM property names: `for` not `htmlFor`, `class` not `className`, `readonly` not `readOnly`, `tabindex` not `tabIndex`, `maxlength` not `maxLength`, `colspan` not `colSpan` and so on. The DOM names are compile errors. A static value (`for="x"`) goes into the HTML, and a dynamic one (`for={x}`) sets the DOM property on each update (`element.htmlFor = x`). A dynamic value of `null` or `undefined` removes the attribute, so `maxlength={field.maxLength}` is fine when `maxLength` is optional, and `title={task.done ? "Done" : null}` only has a title when the task is done.
 
 ### Nesting
 
@@ -334,6 +335,14 @@ Others complement other directives, such as `bind-on` which changes the event wh
 ```
 
 `bind` updates the data before any `on` handler for the same event runs, so `<select bind={draft.type} on:change={draft.typeChanged()}>` sees the new `type`.
+
+A select's value (from `bind` or `value`) is set on every update, after its options are updated, so it can select an option added by a repeat in the same update:
+
+```tsx
+<select bind={claim.type}>
+  <TypeOption.repeat models={claimTypes} />
+</select>
+```
 
 Some control whether elements are shown:
 

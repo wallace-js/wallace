@@ -11,7 +11,7 @@ import {
   arrowFunctionExpression,
   identifier
 } from "@babel/types";
-import { Component, ExtractedNode } from "../models";
+import { Component, ExtractedNode, Watch } from "../models";
 import { IMPORTABLES, SPECIAL_SYMBOLS } from "../constants";
 import { NodeAddress, Part, ShieldInfo } from "./types";
 import { buildFindElementCall, buildWatchCallbackParams, removeKeys } from "./utils";
@@ -105,13 +105,18 @@ export class ComponentWatch {
   componentDefinition: ComponentDefinitionData;
   elementKey: number;
   address: NodeAddress;
+  /**
+   * Whether this watch runs after the watches of the node's descendants.
+   */
+  late: boolean = false;
   #tmpCallbacks: { [key: string | number]: Array<Statement> } = {};
   callbacks: { [key: string | number]: ArrowFunctionExpression } = {};
   constructor(
     node: ExtractedNode,
     componentDefinition: ComponentDefinitionData,
     elementKey: number,
-    address: NodeAddress
+    address: NodeAddress,
+    watches: Watch[] = node.watches
   ) {
     this.node = node;
     this.componentDefinition = componentDefinition;
@@ -121,7 +126,7 @@ export class ComponentWatch {
       // Means we messed up shouldSaveElement vs needsWatch
       throw "Internal Error: elementKey is undefined";
     }
-    node.watches.forEach(watch => {
+    watches.forEach(watch => {
       if (watch.expression == SPECIAL_SYMBOLS.noLookup) {
         this.add(SPECIAL_SYMBOLS.noLookup, codeToNode(watch.callback));
       } else {

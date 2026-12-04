@@ -7,6 +7,7 @@ import type {
   Identifier,
   NewExpression
 } from "@babel/types";
+import * as t from "@babel/types";
 import { createElement, createTextNode, setAttributeCallback } from "../utils";
 import { ERROR_MESSAGES, error } from "../errors";
 import {
@@ -22,7 +23,7 @@ interface Attribute {
   value?: string;
 }
 
-interface Watch {
+export interface Watch {
   expression: Expression | SPECIAL_SYMBOLS.noLookup;
   callback: string | Expression;
 }
@@ -74,6 +75,11 @@ export class ExtractedNode {
   parent: TagNode;
   children: Array<ExtractedNode> = [];
   watches: Watch[] = [];
+  /**
+   * Watches which run after those of the node's descendants. A select's value goes
+   * here, as the option it selects may only be added by a child in the same update.
+   */
+  lateWatches: Watch[] = [];
   eventListeners: EventListener[] = [];
   bindInstructions: BindInstruction = {};
   hasConditionalChildren: boolean = false;
@@ -141,9 +147,33 @@ export class ExtractedNode {
   addClassToggleTarget(name: string, value: Expression | string) {
     this.classToggleTargets.push({ name, value });
   }
+  /**
+   * Adds a watch which sets the element's value (or the property set by `bind`).
+   * On a select it runs on every update, after its options are updated.
+   */
+  watchValue(callback: Expression) {
+    const watch = { expression: SPECIAL_SYMBOLS.noLookup, callback } as const;
+    if (this.tagName === "select") {
+      this.lateWatches.push(watch);
+    } else {
+      this.watches.push(watch);
+    }
+  }
   watchAttribute(attName: string, expression: Expression) {
     this.requiredImport(IMPORTABLES.setAttr);
-    this.addWatch(expression, setAttributeCallback(attName));
+    if (attName === "value" && this.tagName === "select") {
+      const { element } = WATCH_CALLBACK_ARGS;
+      this.watchValue(
+        t.callExpression(t.identifier(IMPORTABLES.setAttr), [
+          t.identifier(element),
+          t.stringLiteral("value"),
+          expression,
+          t.stringLiteral("value")
+        ])
+      );
+    } else {
+      this.addWatch(expression, setAttributeCallback(attName));
+    }
   }
   watchText(expression: Expression) {
     this.addWatch(

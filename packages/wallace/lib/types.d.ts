@@ -235,6 +235,8 @@ const Form = (_, { hub, event }) => (
 );
 ```
 
+To just stop a form submitting, use `on:submit={event.preventDefault()}`.
+
 ## 3. Nesting
 
 To nest a component use its name and pass `model` if needed:
@@ -1250,6 +1252,9 @@ interface DirectiveAttributes extends AllDomEvents {
    * ```
    * <select bind={draft.type} on:change={draft.typeChanged()}>
    * ```
+   *
+   * A select's value is set after its options are updated, so it may be an option
+   * added by a repeat in the same update.
    */
   bind?: MustBeExpression;
 
@@ -1420,6 +1425,12 @@ interface DirectiveAttributes extends AllDomEvents {
    * Excludes this element from the DOM completely if the condition is false,
    * and does not render dynamic elements underneath.
    * When the condition becomes true, the element is reattached.
+   *
+   * May not be used on a repeat. Pass an empty array instead:
+   *
+   * ```
+   * <Row.repeat models={show ? rows : []} />
+   * ```
    */
   if?: MustBeExpression;
 
@@ -1474,6 +1485,8 @@ interface DirectiveAttributes extends AllDomEvents {
    *    <button on:click={clickHandler(event)} />
    * );
    * ```
+   *
+   * Write `on:submit={event.preventDefault()}`, not `on:submit={e => e.preventDefault()}`.
    *
    * Requires a qualifier, but you lose the tooltip in that format.
    */

@@ -43,10 +43,10 @@ export function processNode(
   const hasClassToggles = node.classToggleTriggers.length > 0;
   const hasEventListeners = node.eventListeners.length > 0;
   const hasWatches = node.watches.length > 0;
+  const hasLateWatches = node.lateWatches.length > 0;
 
   const needsWatch =
     hasWatches ||
-    hasBoundInputs ||
     hasClassToggles ||
     visibilityToggle ||
     node.isNestedComponent ||
@@ -54,6 +54,7 @@ export function processNode(
 
   const shouldSaveElement =
     hasWatches ||
+    hasLateWatches ||
     hasBoundInputs ||
     hasClassToggles ||
     visibilityToggle ||
@@ -134,6 +135,19 @@ export function processNode(
     }
 
     componentWatch.consolidate();
+  }
+
+  if (hasLateWatches) {
+    // Moved after the watches of the node's descendants in postProcessing.
+    const lateWatch = new ComponentWatch(
+      node,
+      componentDefinition,
+      node.elementKey,
+      node.address,
+      node.lateWatches
+    );
+    lateWatch.late = true;
+    lateWatch.consolidate();
   }
 
   if (hasEventListeners) {
@@ -285,8 +299,7 @@ function createEventsForBoundInputs(
   // caused by the fact this isn't tiggering an update, and therefore not resetting
   // the previous stored value, which eventually ends up being the same as the new
   // value, causing the element not to update.
-  node.addWatch(
-    SPECIAL_SYMBOLS.noLookup,
+  node.watchValue(
     t.assignmentExpression(
       "=",
       t.memberExpression(

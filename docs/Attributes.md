@@ -26,7 +26,22 @@ becomes `0` (so the input accepts no typing), and `min = undefined` sets
 (`0`, `""`, `false`) are still set as they are.
 
 It's a function rather than inline code to keep the bundle small, as there's a call for
-every dynamic attribute. The watch only calls it when the value changes.
+every dynamic attribute. The watch only calls it when the value changes, except for a
+select's `value` (see below).
+
+## A select's value
+
+A select's value can only be one of its options. If it's set before the option exists,
+the browser selects the first option instead, while the model keeps the value. As
+watches run in document order, a select's value would be set before a repeat inside it
+adds the options, so `<select bind={x}><Option.repeat models={options} /></select>`
+showed the wrong option on first render.
+
+So the watch which sets a select's value (from `bind` or `value`) goes in the node's
+`lateWatches`, not `watches` (see `watchValue` in `models/node.ts`). `postProcessing`
+moves it after the watches of the select's descendants, and counts it in the select's
+own `skipCount`, so it's skipped when the select is hidden. It runs on every update (it
+uses no lookup), so it also selects an option which is added after the value was set.
 
 ## Attribute and property names
 
