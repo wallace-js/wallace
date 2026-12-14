@@ -197,6 +197,30 @@ When `mount` is given no hub it uses the model as the hub, so the model must sat
 both types. `ModelAsHub` does this, but skips the intersection when the hub is `any`, as
 intersecting with `any` would turn off checking of the model.
 
+### The Router
+
+`Router` is an ordinary component (see `lib/router.js`) whose prototype adds `mount`,
+so it is typed as `ComponentFunction<RouterModel, any, RouterMethods>`, and
+`RouterInstance` is the matching `ComponentInstance`. The `error` callback receives a
+`RouterInstance`, so it can use `router.el` and `router.mount`.
+
+`ComponentFunction`'s `prototype` is typed without the `Methods`, so `Router` intersects
+it with `{ readonly prototype: RouterInstance }`. That lets users override
+`Router.prototype.mount`, as well as `MyRouter.methods.mount` after `extendComponent`.
+
+`route` returns a `Route` object at runtime, not a tuple. `Route` is an interface with
+just `def`, so a hand-written `["/path", Page]` is rejected.
+
+A converter may return the model or a promise of it (`RouteConverter`). Without a
+converter, the component gets the `RouteData` as its model, but the types don't check
+that, so `route("/x", Page)` is accepted whatever `Page`'s model is. Checking it would
+reject `Takes<null>` pages with strict on but not off, and the types must behave the
+same in both.
+
+In the tests, a wrong converter passed straight to `route` gives a different message in
+each mode (strict mode reports it on the argument), so `router.spec.jsx` tests a
+`RouteConverter` variable instead.
+
 ## Testing
 
 The type tests are in `packages/wallace/tests/typsecript` (the directory name is a

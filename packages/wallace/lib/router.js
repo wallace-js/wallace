@@ -9,7 +9,6 @@ text or placeholders:
 It performs no validation yet, and may change to use regex in future.
 */
 
-const events = ["load", "hashchange"];
 const noMod = x => x;
 const converters = {
   int: v => parseInt(v),
@@ -30,24 +29,12 @@ Object.assign(Router.prototype, {
         "Flag `allowBase` must be set to true in the config for this feature."
       );
     }
-    if (wallaceConfig.flags.allowDismount) {
-    } else {
-      throw new Error(
-        "Flag `allowDismount` must be set to true in the config for this feature."
-      );
-    }
     this._alive = true;
     this.error =
       model.error ||
       (error => {
         throw error;
       });
-    this.current = null;
-    this.handlers = events.map(e => {
-      const handler = () => this.onHashChange();
-      window.addEventListener(e, handler);
-      return { e, handler };
-    });
 
     if (model.atts) {
       Object.keys(model.atts).forEach(k => {
@@ -55,6 +42,14 @@ Object.assign(Router.prototype, {
       });
     }
     this.base.render.call(this, model, /* #INCLUDE-IF: allowHub */ hub);
+    // Only on the first render (or the first after a dismount), so that updating the
+    // router doesn't add more listeners or re-render the page.
+    if (!this._h) {
+      this.current = null;
+      this._h = () => this.onHashChange();
+      window.addEventListener("hashchange", this._h);
+      this.onHashChange();
+    }
   },
   async onHashChange() {
     const path = location.hash.slice(1) || "",
@@ -95,11 +90,8 @@ Object.assign(Router.prototype, {
       this.current.cleanup();
     }
     this.base.dismount.call(this);
-    if (this._handlers) {
-      this._handlers.forEach(({ e, handler }) => {
-        window.removeEventListener(e, handler);
-      });
-    }
+    window.removeEventListener("hashchange", this._h);
+    this._h = null;
   }
 });
 

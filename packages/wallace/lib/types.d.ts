@@ -738,14 +738,16 @@ protectedObj[0] = 'foo';  // throws error.
 ### Router & route
 
 A component which mounts other components based on the URL hash (e.g. `#/tasks/5`).
-Requires flags `allowBase` and `allowDismount`.
+It shows the route for the current hash when first rendered, and again whenever the hash
+changes. Requires flag `allowBase`, and `allowDismount` to dismount it.
 
 ```tsx
 import { mount, route, Router } from "wallace";
 
 mount("main", Router, {
   routes: [
-    route("/tasks", TaskList),
+    route("", Home),                // matches an empty hash
+    route("/tasks", TaskList, () => tasks),
     route("/tasks/{id:int}", TaskDetail, ({ args }) => getTask(args.id))
   ],
   atts: { class: "page" },        // optional attributes for the router's div
@@ -754,9 +756,13 @@ mount("main", Router, {
 ```
 
 The optional third argument to `route` converts the route data (`args`, `params` and
-`url`) into the model for the component, and may return a Promise. Placeholders may be
-converted with `:int`, `:float` or `:date`. The optional fourth argument is a cleanup
-callback which receives the component when navigating away.
+`url`) into the model for the component, and may return a Promise. Without it, the
+component gets the route data as its model. Placeholders may be converted with `:int`,
+`:float` or `:date`. The optional fourth argument is a cleanup callback which receives
+the component when navigating away.
+
+If no route matches, or a converter throws, `error` is called with the error and the
+router. The default throws. Call `router.mount(component)` to show a component instead.
 
 The hub passed to the Router is passed to the routed components.
 
@@ -1115,38 +1121,124 @@ declare module "wallace" {
    */
   function watch<T>(target: T, callback: WatchCallback): T;
 
+  /**
+   * The data a route passes to its converter, from a hash such as
+   * `#/tasks/5?tab=notes` matched by `/tasks/{id:int}`.
+   */
   type RouteData = {
+    /**
+     * The values of the placeholders in the path, e.g. `{ id: 5 }`. They are strings
+     * unless converted with `:int`, `:float` or `:date`.
+     */
     args: { [key: string]: any };
+    /**
+     * The query string, e.g. `params.get("tab")` gives `"notes"`.
+     */
     params: URLSearchParams;
+    /**
+     * The hash without the `#`, e.g. `"/tasks/5?tab=notes"`.
+     */
     url: string;
   };
 
+  /**
+   * Creates a route for the `Router`.
+   *
+   * ```tsx
+   * route("/tasks", TaskList, () => tasks),
+   * route("/tasks/{id:int}", TaskDetail, ({ args }) => fetchTask(args.id)),
+   * ```
+   *
+   * The path is split on `/`, and each chunk is either text, which must match exactly,
+   * or a placeholder such as `{id}`. Add `:int`, `:float` or `:date` to convert the
+   * value. The query string is ignored when matching. The path `""` matches an empty
+   * hash.
+   *
+   * The same component instance is reused each time the route is visited.
+   *
+   * @param path The path to match, e.g. `/tasks/{id:int}`.
+   * @param componentDef The component to show.
+   * @param converter Turns the `RouteData` into the component's model, and may return a
+   * Promise. If omitted, the component gets the `RouteData` itself.
+   * @param cleanup Called with the component when the router shows a different route.
+   */
   function route<Model>(
     path: string,
-    componentDef: ComponentFunction<Model>,
+    componentDef: ComponentFunction<Model, any, any, any>,
     converter?: RouteConverter<Model>,
     cleanup?: RouteCleanup<Model>
   ): Route<Model>;
 
-  type RouteConverter<Model> = (routedata: RouteData) => Model;
+  type RouteConverter<Model> = (routeData: RouteData) => Model | Promise<Model>;
   type RouteCleanup<Model> = (component: ComponentInstance<Model>) => void;
 
-  type Route<Model> = [
-    string,
-    ComponentFunction<Model>,
-    RouteConverter<Model>?,
-    RouteCleanup<Model>?
-  ];
+  /**
+   * A route, created with `route`.
+   */
+  interface Route<Model> {
+    readonly def: ComponentFunction<Model, any, any, any>;
+  }
+
+  /**
+   * The model for a `Router`.
+   */
   type RouterModel = {
+    /**
+     * The routes to match the hash against, in order. The first match wins.
+     */
     routes: readonly Route<any>[];
+    /**
+     * Attributes to set on the router's element.
+     */
     atts?: Record<string, any>;
-    error?: (error: Error, router: Router) => void;
+    /**
+     * Called if no route matches, or a converter throws. Defaults to throwing the error,
+     * which the browser reports as an unhandled rejection.
+     *
+     * ```tsx
+     * error: (error, router) => router.mount(createComponent(NotFound, error.message))
+     * ```
+     */
+    error?: (error: Error, router: RouterInstance) => void;
   };
 
-  type Router = ComponentFunction<RouterModel> & {
+  interface RouterMethods {
+    /**
+     * Shows the component. By default it replaces the contents of the router's element.
+     * Override it to show the page somewhere else, e.g. in a router whose DOM was changed
+     * with `extendComponent`.
+     */
     mount(component: Component<any>): void;
+  }
+
+  /**
+   * A `Router` instance, such as the one passed to `error`.
+   */
+  type RouterInstance = ComponentInstance<RouterModel, any, RouterMethods>;
+
+  type Router = ComponentFunction<RouterModel, any, RouterMethods> & {
+    readonly prototype: RouterInstance;
   };
 
+  /**
+   * A component which shows other components based on the URL hash, e.g. `#/tasks/5`.
+   *
+   * ```tsx
+   * mount("main", Router, {
+   *   routes: [
+   *     route("", Home),
+   *     route("/tasks/{id:int}", TaskDetail, ({ args }) => fetchTask(args.id))
+   *   ],
+   *   error: (error, router) => router.mount(createComponent(NotFound, error.message))
+   * });
+   * ```
+   *
+   * It shows the route for the current hash when it is first rendered, and again
+   * whenever the hash changes. The hub is passed to the routed components.
+   *
+   * Requires the `allowBase` flag. `allowDismount` is needed to dismount it, which stops
+   * it listening for hash changes.
+   */
   const Router: Router;
 }
 
