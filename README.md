@@ -6,8 +6,6 @@
 
 An <strong><i>insanely</i></strong> small, fast, intuitive and extendable front-end framework.
 
-The docs are in the process of being moved to the new homepage at https://wallace.js.org.
-
 ## About
 
 Wallace is a brand new (2026) front end framework for building:
@@ -96,10 +94,7 @@ Wallace is named after [William Wallace](https://en.wikipedia.org/wiki/William_W
 
 ## Usage
 
-> [!WARNING]  
-> There have been a few changes which are not reflected here, or in the docs yet. If in doubt, refer to the built-in documentation (hover on module import).
-
-Assuming you're comfortable with ES6, you can probably learn Wallace in around 25 minutes, after which you can rely entirely on the tool tips.
+If you're comfortable with ES6 and JSX, you can learn Wallace in around 20 minutes. This section covers the essentials. After that you can rely on the tool tips, which document every function and directive.
 
 ### Installation
 
@@ -109,7 +104,7 @@ You can create an empty project with this script:
 npx create-wallace-app
 ```
 
-Or spin up a quick StackBlitz (choose [TypeScript](https://stackblitz.com/edit/wallace-ts?file=src%2Findex.tsx) or [JavaScript](https://stackblitz.com/edit/wallace-js?file=src%2Findex.jsx)). There are also [examples](https://github.com/wallace-js/wallace/tree/master/examples) which all have a [StackBlitz](https://stackblitz.com) link in their README so you can play around online, then download a fully working project.
+Or spin up a quick StackBlitz (choose [TypeScript](https://stackblitz.com/edit/wallace-ts?file=src%2Findex.tsx) or [JavaScript](https://stackblitz.com/edit/wallace-js?file=src%2Findex.jsx)). There are also [examples](https://github.com/wallace-js/wallace/tree/master/examples), each with a [StackBlitz](https://stackblitz.com) link in its README, so you can play around online and then download a working project.
 
 To install into an existing project run:
 
@@ -117,7 +112,7 @@ To install into an existing project run:
 npm i wallace -D
 ```
 
-This also installs `babel-plugin-wallace` which you need to add to your **babel.config.cjs** or equivalent like so:
+This also installs `babel-plugin-wallace`, which you need to add to your **babel.config.cjs** or equivalent:
 
 ```js
 module.exports = {
@@ -127,44 +122,9 @@ module.exports = {
 
 Then configure your bundler to apply those to jsx/tsx files. The [examples](https://github.com/wallace-js/wallace/tree/master/examples) all use webpack, so you can copy from there.
 
-### Configuration
-
-You can toggle flags in your babel config to disable certain features for cutting edge performance and bundle size:
-
-1.  `allowBase` - allows use of `base` in components.
-2.  `allowHub` - allows use of `hub` in components.
-3.  `allowDismount` - allows components to handle dismounting.
-4.  `allowMethods` - allows use of `methods` helper to components.
-5.  `allowParts` - allows use of parts.
-6.  `allowRepeaterSiblings` - allows repeaters to have siblings.
-7.  `allowStubs` - allows use of stubs.
-
-These flags default to true, unless you specify `flags` in the plugin config, in which case they default to false and you need to explicitly enable those you want. This helps you identify those you don't need to set:
-
-```tsx
-module.exports = {
-  plugins: [
-    [
-      "babel-plugin-wallace",
-      {
-        flags: {
-          allowHub: true,
-          allowStubs: false
-        },
-      }
-    ],
-    "@babel/plugin-syntax-jsx"
-  ],
-  presets: ["@babel/preset-typescript", ...]
-};
-```
-
-The types (and therefore tool tips) are unaffected by these flags, and will treat them
-all as being true.
-
 ### Components
 
-Wallace controls the DOM with components, which you define as functions that return JSX:
+You define a component as a function which returns JSX:
 
 ```tsx
 const Counter = ({ count }) => (
@@ -174,56 +134,80 @@ const Counter = ({ count }) => (
 );
 ```
 
-During compilation the Babel plugin replaces such functions with generated functions which are used as constructors to create objects:
+This looks like React, but it works very differently. During compilation the Babel plugin _replaces_ the whole function with generated code:
 
-```tsx
-const component = new Counter();
+```js
+const Counter = defineComponent(/*...*/);
 ```
 
-These objects (called component _instances_ or just _components_) have methods, like `render` which updates its DOM instantly:
+The original function never runs. It only gives the JSX a scope, and the plugin reads the JSX to generate code which creates and updates the DOM. This leads to a few rules:
 
-```tsx
-component.render({ count: 99 });
-console.log(component.el); // <div><button>99</button></div>
-```
+1. The function body must be a single JSX expression, and nothing else. No statements, no hooks, no early returns.
+2. Placeholders (`{...}`) can contain any JavaScript, except more JSX. So no `.map()` or `&&` to produce elements. There are directives for that instead (see below).
+3. Event handlers take the code to run, not a function. The code in `on:click={count++}` is copied into the listener.
 
-You won't see anything on the page as `el` is not attached to the document.
-
-Note that the function you see in your source code no longer exists at run time, so it never _runs_. It is just a placeholder for JSX, which gets _parsed_ during compilation. The function may only contain one JSX expression, and nothing else.
+The compiler tells you if you break these rules.
 
 ### Mounting
 
-You don't create component objects yourself, instead you mount the component at the root of your tree, which then creates and mounts any nested components:
+You mount the root component of your app onto the page, along with its data, which we call the **model**:
 
 ```tsx
 import { mount } from 'wallace';
 
-const Counter = ({ count }) => (
-  <div>
-    <button on:click={count++}>{count}</button>
-  </div>
-);
-
-const CounterList = (counters) => (
-  <div>
-    <Counter.repeat models={counters} />
-  </div>
-);
-
-mount('main', CounterList, [{ count: 0 }, { count: 0 }]);
+const counter = mount('main', Counter, { count: 0 });
 ```
 
-> You should now see two buttons on the page, but clicking them doesn't do anything yet.
+`mount` creates a component instance, renders the model, replaces the element with id `main` with its root element, and returns it.
 
-The `mount` helper function simply creates the root component, calls its `render` method, attaches it and returns it. Once it's done there's only components left, which manage their own DOM and nested components. There is no separate engine coordinating things, just components, which are normal objects.
+A component instance is just an object which owns its DOM:
 
-### JSX
+```tsx
+counter.el; // <div><button>0</button></div>
+counter.model; // { count: 0 }
+```
 
-Instead of placing logic _around_ elements, you control structure from _within_ elements using directives (attributes with special behaviour) like `if`:
+There is no virtual DOM and no engine. Each component keeps references to the elements it needs to change, updates them directly, and tells its nested components to do the same. That's all there is at run time, so it's easy to follow what's going on.
+
+### Updating
+
+If you click the button, `count` goes up, but nothing changes on the page. That's because nothing updates by itself in Wallace. The DOM only changes when you call `update` on a component (or on one of its ancestors):
+
+```tsx
+counter.model.count = 10;
+counter.update();
+```
+
+The quickest way to make a component update when its model changes is the `watch` directive:
 
 ```tsx
 const Counter = ({ count }) => (
-  <div>
+  <div watch>
+    <button on:click={count++}>{count}</button>
+  </div>
+);
+```
+
+> Clicking the button now updates it.
+
+This replaces the model with a [proxy](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy) which calls `update` whenever the model, or any object inside it, is modified. You can also pass it a callback, or use the `watch` function, which is what the directive uses:
+
+```tsx
+import { watch } from 'wallace';
+
+const counters = watch([], () => console.log('modified'));
+counters.push({ count: 0 }); // logs "modified"
+```
+
+Other frameworks build reactivity in, or hide how it works. Wallace makes you add it where you want it, so you can see and control exactly what updates, and when. `watch` is great for UI state such as forms, sorting and filtering, and for prototypes. As an app grows you'll usually want more control, which [controllers](#controllers) give you.
+
+### JSX
+
+Instead of placing logic _around_ elements, you control them from _within_ using directives, which are attributes with special behaviour, like `if`:
+
+```tsx
+const Counter = ({ count }) => (
+  <div watch>
     <button on:click={count++}>{count}</button>
     <button if={count > 2} on:click={(count = 0)}>
       reset
@@ -232,43 +216,106 @@ const Counter = ({ count }) => (
 );
 ```
 
-And special syntax for nesting and repeating:
+Here are the ones you'll use most:
+
+| Directive               | Does                                                      |
+| ----------------------- | --------------------------------------------------------- |
+| `if={x}`                | Adds or removes the element.                              |
+| `show={x}` / `hide={x}` | Sets the element's `hidden` property.                     |
+| `on:click={x}`          | Runs `x` when the event fires. Works with any event name. |
+| `bind={x}`              | Two way binding on an input (see [Binding](#binding)).    |
+| `toggle:active={x}`     | Toggles the `active` class.                               |
+| `style:color={x}`       | Sets a style property.                                    |
+| `html={x}`              | Sets the element's `innerHTML`.                           |
+| `watch`                 | Updates the component when its model changes.             |
+| `assign:x`              | Sets `model.x` to the component instance.                 |
+| `ref:x` / `part:x`      | Saves a reference to an element, or to part of the DOM.   |
+
+Hover over any JSX element to see the full list, and hover over a directive to see how to use it:
+
+![Tool tip on JSX element](./assets/div-tooltip.jpg)
+
+A few other differences from React:
+
+- Use HTML attribute names: `class` not `className`, `for` not `htmlFor`.
+- Use `style:color={x}`, not `style={{ color: x }}`.
+- A dynamic value of `null` or `undefined` removes the attribute.
+- There are no fragments. A component has one root element.
+
+To access the event or element in a handler, use the second argument, called **xargs**:
 
 ```tsx
-const CounterList = (counters) => (
+const Form = (_, { event, element }) => (
+  <form on:submit={event.preventDefault()}>
+    <input on:keyup={console.log(element.value)} />
+  </form>
+);
+```
+
+You must destructure xargs. Besides `event` and `element`, it gives you `self` (the component instance, as you can't use `this`), `model`, `hub` and `stub`.
+
+### Nesting
+
+Components don't receive props. They receive a single model, which can be any value. You nest a component with `model`, and repeat it with `.repeat` and `models`:
+
+```tsx
+const Counter = ({ count }) => (
   <div>
+    <button on:click={count++}>{count}</button>
+  </div>
+);
+
+const CounterList = (counters) => (
+  <div watch>
+    <span>Total: {counters.reduce((t, c) => t + c.count, 0)}</span>
     <Counter model={counters[0]} />
     <Counter.repeat models={counters} />
   </div>
 );
+
+mount('main', CounterList, [{ count: 0 }, { count: 0 }]);
 ```
 
-This form reuses components sequentially, which may cause issues with CSS animations and focus, in which case you should use a keyed repeater by passing `key` which can be a string or a function:
+> Clicking any button updates its count and the total.
+
+`Counter` doesn't need `watch` here, as its models come from the proxy in `CounterList`, so modifying them updates `CounterList`, which updates each `Counter`.
+
+A repeat reuses components by position, which is fastest, but can confuse focus and CSS transitions. In that case, use a keyed repeat by passing `key`, which can be a property name or a function:
 
 ```tsx
-const TaskList = (tasks) => (
-  <div>
-    <Task.repeat models={tasks} key="id" />
-  </div>
-);
+<Task.repeat models={tasks} key="id" />
+<Task.repeat models={tasks} key={(t) => t.id} />
+```
 
-const TaskList = (tasks) => (
-  <div>
-    <Task.repeat models={tasks} key={(x) => x.id} />
+Nested components accept `if`, but not `show`, `hide` or regular attributes like `class`. Repeats don't accept `if` either. Wrap them in an element and put those on that.
+
+### Binding
+
+The `bind` directive keeps an input and a value in sync:
+
+```tsx
+const Greeting = ({ name }) => (
+  <div watch>
+    <h1>Hello {name}</h1>
+    <input type="text" bind={name} bind-on:input />
   </div>
 );
 ```
 
-But you don't need to remember all this. JSX elements have a tool tip which reminds you of syntax rules and lists the available directives, which have their own tool tips detailing their usage:
+It listens for `change` by default, so we used `bind-on:input` to update on every keystroke. To bind something other than a text value, use `bind-as`, which also sets the input's type:
 
-![Tool tip on JSX element](./assets/div-tooltip.jpg)
+```tsx
+<input bind-as:checkbox={task.done} />
+<input bind-as:range={volume} />
+```
 
 ### TypeScript
 
-The `Takes` type specifies a component's model (and other things as we'll see later) which are best defined as an interface for clarity and reuse:
+Use the `Takes` type to declare a component's model:
 
 ```tsx
-import { mount, Takes } from 'wallace';
+import { mount } from 'wallace';
+import type { Takes } from 'wallace';
 
 interface iCounter {
   count: number;
@@ -281,8 +328,7 @@ const Counter: Takes<iCounter> = ({ count }) => (
 );
 
 const CounterList: Takes<iCounter[]> = (counters) => (
-  <div>
-    <Counter model={counters[0]} />
+  <div watch>
     <Counter.repeat models={counters} />
   </div>
 );
@@ -290,641 +336,211 @@ const CounterList: Takes<iCounter[]> = (counters) => (
 mount('main', CounterList, [{ count: 0 }]);
 ```
 
-TypeScript now warns you if you attempt to pass incorrect model at any point. Try changing `count` to a rude word anywhere in the above and you'll see TypeScript swear back at you.
+TypeScript now checks the model everywhere you mount, nest or repeat `Counter`. Try changing `count` to a rude word anywhere above, and TypeScript will swear back at you.
 
-Don't annotate the model like this:
+Annotate the component, not the parameter. `(model: iCounter) => ...` only types the inside of the function, and TypeScript would complain about `Counter.repeat`.
+
+`Takes` also accepts the hub type as a second argument, which we'll use next. Use `Takes<null>` for a component with no model, and `Uses` to declare methods and stubs too (see the tool tip).
+
+### Controllers
+
+Components have two inputs, each with its own job:
+
+- The **model** is what the component shows. It differs for each instance, e.g. each repeated item.
+- The **hub** is the app the component lives in. It is shared, and passed down to nested components automatically.
+
+The standard pattern is to put your app's state and logic in a plain class, a controller, and mount the root component with it. `mount` uses the model as the hub if you don't pass one, so the root receives the controller as its model, and every nested component receives it as its hub:
 
 ```tsx
-const Counter = (model: iCounter) => (
+import { mount } from 'wallace';
+import type { ComponentInstance, Takes } from 'wallace';
+
+interface iCounter {
+  count: number;
+}
+
+class Controller {
+  component!: ComponentInstance;
+  counters: iCounter[] = [{ count: 0 }, { count: 0 }];
+
+  get total() {
+    return this.counters.reduce((t, c) => t + c.count, 0);
+  }
+
+  increment(counter: iCounter) {
+    counter.count++;
+    this.component.update();
+  }
+
+  resetAll() {
+    this.counters.forEach((c) => (c.count = 0));
+    this.component.update();
+  }
+}
+
+const Counter: Takes<iCounter, Controller> = (counter, { hub }) => (
   <div>
-    <button on:click={model.count++}>{model.count}</button>
+    <button on:click={hub.increment(counter)}>{counter.count}</button>
+  </div>
+);
+
+const CounterList: Takes<Controller> = (ctrl) => (
+  <div assign:component>
+    <span>Total: {ctrl.total}</span>
+    <button on:click={ctrl.resetAll()}>Reset all</button>
+    <Counter.repeat models={ctrl.counters} />
+  </div>
+);
+
+mount('main', CounterList, new Controller());
+```
+
+`assign:component` sets `ctrl.component` to the `CounterList` instance, so the controller can update it. TypeScript can't see that, so declare the field with `!`. Each `assign` target holds one component, so give each component you assign its own property.
+
+This keeps your components simple and your logic in plain classes, which you can organise and test however you like, without the framework. It also means you decide exactly what updates. For example, `resetAll` updates the page once. With `watch`, it would update once for every counter.
+
+You can combine these approaches: a controller for the app, `watch` for UI-only state like a filter box, and "active models", which are models with their own methods that update their own component (see the cheat sheet).
+
+### Targeted updates
+
+Calling `update` on a component updates it and everything nested in it. You can update less than that using a part:
+
+```tsx
+const CounterList: Takes<Controller> = (ctrl) => (
+  <div assign:component>
+    <span part:total>Total: {ctrl.total}</span>
+    ...
+  </div>
+);
+
+ctrl.component.part.total.update();
+```
+
+Use `ref` to get hold of an element or nested component:
+
+```tsx
+<input ref:search />
+```
+
+```tsx
+ctrl.component.ref.search.focus();
+```
+
+And use `apply` to run your own code on an element during each update:
+
+```tsx
+const Chart = (data, { element }) => (
+  <div>
+    <canvas apply={drawChart(element, data)}></canvas>
   </div>
 );
 ```
 
-That only works within that function, but not elsewhere as ensured by `Takes`.
+This is safe, because each component only touches the elements and properties it controls.
 
-### Rendering
+### Methods
 
-For present purposes, the `render` method we've been calling does this:
+A component instance has three methods:
 
-```tsx
-function render(model) {
-  this.model = model;
-  this.update();
-}
-```
+- `render(model, hub)` is called by `mount`, and by the parent component when nesting. It calls `set`, then `update`.
+- `set(model, hub)` stores the model and hub. Directives like `watch` and `assign` modify this, so don't override it.
+- `update()` updates the DOM.
 
-So `model` is stored on the component instance, and gets reset every `render`, which seems pointless - except that components are used in two ways:
-
-#### Dumb components
-
-Components like `Counter` only display data and fire events, and should be stateless. So long as you only call their `render` method they are as good as stateless.
-
-#### Controlling components
-
-Components like `CounterList` are used to coordinate updates following changes to state/data, and making these stateless (as they are in React) means you need to use awful patterns like hooks to do anything.
-
-With Wallace you simply override the render method and create a callback which updates that instance, and pass that wherever it's needed, for example:
-
-```tsx
-CounterList.prototype.render = function (model) {
-  const update = () => this.update();
-  this.model = model.map(c => {...c, update});
-  this.update();
-};
-```
-
-But that's a really ugly React-like approach which involves mutating model and their interface. Wallace has much cleaner approach using a "controller" as we'll see later.
-
-Wallace also provides a neater and safer way to set properties on the prototype:
+You can override `render` and `update`, and add your own methods, using `methods`:
 
 ```tsx
 CounterList.methods = {
-  render(model) {
-    this.model = model;
-    this.update();
-  },
-  otherMethod() {}
-};
-
-// Doesn't delete existing properties
-typeof CounterList.methods.update; // function
-```
-
-### Reactivity
-
-To see reactivity working more clearly, let's display the total across all counters:
-
-```tsx
-const CounterList: Takes<iCounter[]> = (counters) => (
-  <div>
-    <span>Total: {counters.reduce((t, c) => t + c.count, 0)}</span>
-    <Counter.repeat models={counters} />
-  </div>
-);
-```
-
-To make it "reactive" we use `watch` to replace the model with a [proxy](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy) which calls a callback whenever it, or any nested object, is modified:
-
-```tsx
-import { watch } from 'wallace';
-
-CounterList.methods = {
-  render(model) {
-    this.model = watch(model, () => this.update());
-    this.update();
-  }
-};
-```
-
-> Clicking on a button updates its count and the total.
-
-Some frameworks bake reactivity into the framework, or hide how it works. Wallace deliberately doesn't do this, because:
-
-1. Once your app uses real data, you only need reactivity in very few places.
-2. Its incredibly easy to cause unintended behaviour with reactivity (in all frameworks).
-
-Wallace's explicit approach helps you:
-
-- See exactly how it works.
-- Control exactly what it updates.
-
-This will save you many headaches further down the line.
-
-### Binding
-
-A major part of reactivity is binding data to inputs, which we do with the `bind` directive. To show this let's add a text box to name the things we're counting.
-
-```tsx
-interface iCounterList {
-  counters: iCounter[];
-  things: string;
-}
-
-const CounterList: Takes<iCounterList> = ({ counters, things }) => (
-  <div>
-    <span>
-      Total {things}: {counters.reduce((t, c) => t + c.count, 0)}
-    </span>
-    <Counter.repeat models={counters} />
-    <input type="text" bind={things} bind-on:keyup />
-  </div>
-);
-
-mount('main', CounterList, {
-  things: 'sheep',
-  counters: [{ count: 0 }, { count: 0 }]
-});
-```
-
-> The UI displays `Total sheep: 0` and changes as you type in the input.
-
-The `bind` directive normally responds to the `change` event, but we used `bind-on:keyup` to change it to `keyup` so you don't need to leave the text box to see the change.
-
-But there's an issue: the entire component updates every time you type in the text box. Even though there's no DOM change in the counters, that's still a load of unnecessary churn. You'd never notice it in a small demo, but might in a larger app.
-
-Fortunately, this is very easy to resolve in Wallace, thanks to parts.
-
-### Parts
-
-Parts let you update sections of a component. Let's combine this with reading the arguments passed to the `watch` callback to only update the `span` as we type in the text box:
-
-```tsx
-const CounterList: Takes<iCounterList> = ({ counters, things }) => (
-  <div>
-    <span part:things>Total {things}: </span>
-    <span>{counters.reduce((t, c) => t + c.count, 0)}</span>
-    <Counter.repeat models={counters} />
-    <input type="text" bind={things} even:keyup />
-  </div>
-);
-
-CounterList.methods = {
-  render(model) {
-    this.model = watch(model, (target, key) => {
-      key === 'things' ? this.part.things.update() : this.update();
-    });
-    this.update();
-  }
-};
-```
-
-> Typing in the text box only updates the span with things.
-
-You can also access the raw DOM element, or nested component using `ref`:
-
-```
-<span ref:things>
-```
-
-However, you probably don't want to do access the DOM element this way. If you do need to access the element (for the handful of valid reasons you might want to) then you are better using the `apply` directive:
-
-```tsx
-const Counter: Takes<iCounter> = ({ count }, { element }) => (
-  <div>
-    <button apply={modifyBtn(element, count)} on:click={count++}>
-      {count}
-    </button>
-  </div>
-);
-
-const modifyBtn = (element, count) => (element.disabled = count > 3);
-```
-
-The callback edits the button's `disabled` property, leaving its `textContent` to be managed by the component. The reason they don't clash is because this is exactly how the component updates components internally during `update`.
-
-The reference to `element` came from an optional extra argument, known as xargs.
-
-### Xargs
-
-Remember: these functions aren't real, they are dismantled during compilation, so the arguments aren't real either. Wallace treats the first argument as the model, and uses the second argument to provide several useful variables:
-
-##### element
-
-A reference to the element in a callback that allows it. If you use it in multiple callbacks, it points to a different element in each:
-
-```tsx
-const Counter = (_, { element }) => (
-  <div>
-    <button apply={console.log(typeof element)}>+</button>
-    <span apply={console.log(typeof element)}></span>
-  </div>
-);
-```
-
-##### event
-
-A reference to the event in a callback that allows it. Like element, it points to different event in each callback. Both `event` and `element` can be type-coerced in place if the callback needs it:
-
-```tsx
-const Counter = (_, { event }) => (
-  <div>
-    <button on:click={foo(event as ClickEvent)}>+</button>
-    <input on:keyup={bar(event as KeyUpEvent)} />
-  </div>
-);
-
-const foo = (event: ClickEvent) => {};
-const bar = (event: KeyUpEvent) => {};
-```
-
-##### self
-
-A reference to the component instance, useful for accessing methods:
-
-```tsx
-const Counter = ({ count }, { self }) => (
-  <div>
-    <button on:click={(count++, self.update())}>{count}</button>
-  </div>
-);
-```
-
-Unfortunately we can't use `this` in arrow functions, but have to use `this` in methods.
-
-##### model
-
-The model object, because you might want the destructured version for a callback or something:
-
-```tsx
-const Counter = ({ count, id }, { model }) => (
-  <div>
-    <button apply={foo(model)}>{count}</button>
-  </div>
-);
-```
-
-Of course you could equally access it as `self.model` but it's free to add so why not.
-
-##### hub
-
-The hub.
-
-##### stub
-
-This simply provides type support for the stubs, provided you set `stub` in `Takes`.
-
-### Hubs
-
-The `render` function _actually_ looks like this:
-
-```tsx
-function render(model, hub) {
-  this.model = model;
-  this.hub = hub;
-  this.update();
-}
-```
-
-You can provide a value for `hub` in the 4th argument to `mount`:
-
-```tsx
-const hub = {};
-mount('main', CounterList, [], hub);
-```
-
-But you tend to set it in `render` instead, as you can access the component in functions attached to the hub, which is what they are for:
-
-```tsx
-CounterList.methods = {
-  render(model) {
-    this.model = watch(/*...*/);
-    this.hub = {
-      applyToAll: (count) =>
-        this.model.forEach((c) => (c.count = count))
-    };
-    this.update();
-  }
-};
-```
-
-A component passes its own value as 2nd argument when calling `render` on nested components, which assuming they don't then set it to something else, means they all point to the same object, allowing them to call its functions:
-
-```tsx
-const Counter: Takes<iCounter> = ({ count }, { hub }) => (
-  <div>
-    <button on:click={count++}>{count}</button>
-    <button on:click={hub.applyToAll(count)}>...</button>
-  </div>
-);
-```
-
-> Clicking the 2nd button sets all counters to the value of this counter.
-
-This saves you having to shoehorn functions into model at every step like React which keeps things really clean: use model for data, and the hub for everything else.
-
-It also helps performance as there's less mapping of arrays to shoehorn extra bits into each item.
-
-### Hubs II
-
-If `hub` is a plain object then you'll need create an interface to get type support for it, which you pass into the second slot of `Takes`:
-
-```tsx
-interface Hub {
-  applyToAll: (number) => void;
-}
-
-const Counter: Takes<iCounter, Hub> = ({ count }, { hub }) => ();
-const CounterList: Takes<iCounterList, Hub> = ({ count }) => ();
-```
-
-> We don't access `hub` in the `CounterList` JSX so might be tempted to omit it, but don't, as the type carries through to `this.hub` which we access in `render`, so that helps.
-
-However, you don't need an interface if you turn your hub into a class, because the class is its own type. So let's do that and move all the logic over while we're at it:
-
-```tsx
-import { ComponentInstance, watch } from 'wallace';
-
-class Hub {
-  root: ComponentInstance<iCounterList>;
-  constructor(
-    root: ComponentInstance<iCounterList>,
-    model: iCounterList
-  ) {
-    this.root = root;
-    root.model = watch(model, (target, key) => {
-      key === 'things' ? root.part.things.update() : root.update();
-    });
-  }
-  applyToAll(count) {
-    this.root.model.counters.forEach((c) => (c.count = count));
-  }
-}
-
-CounterList.methods = {
-  render(model) {
-    this.hub = new Hub(this, model);
-    this.update();
-  }
-};
-```
-
-The advantages of moving all your logic to controllers are:
-
-1. Your component ends up so simple that it is unlikely to conceal errors.
-2. Your logic is all inside non-framework code.
-3. You can organise, inherit, inject or compose controllers or services whichever way you please.
-
-Point 2 matters because your brain always assumes a framework has some "magic" to it, so when things go wrong and you can't tell why, you assume it relates to the framework.
-
-Having your logic in plain JavaScript separate from any framework code eliminates that possibility, helping you debug quicker.
-
-> Although `watch` comes from Wallace it has nothing to do with components or compilation, so there's less unknown. And if there is, you just add some logging to the callback.
->
-> In fact, if you do that right now you'll find we've got another reactivity blip: `applyToAll` will update the `CounterList` once for every item in `counters`!
-
-To fix this we can work with the original object, which doesn't trigger an update, then call `update` when we're done:
-
-```tsx
-class Hub {
-  root: ComponentInstance<iCounterList>;
-  counters: iCounter[];
-  constructor(
-    root: ComponentInstance<iCounterList>,
-    model: iCounterList
-  ) {
-    this.root = root;
-    this.counters = model.counters;
-    root.model = watch(/*...*/);
-  }
-  applyToAll(count) {
-    this.counters.forEach((c) => (c.count = count));
-    this.root.update();
-  }
-}
-```
-
-Another thing we can do is watch different parts of the model with different callbacks:
-
-```tsx
-class Hub {
-  /*...*/
-  constructor(
-    root: ComponentInstance<iCounterList>,
-    model: iCounterList
-  ) {
-    this.root = root;
-    this.counters = model.counters;
-    root.model = {
-      counters: watch(this.counters, () => root.update()),
-      things: watch(model.things, () => root.part.things.update())
-    };
-  }
-  /*...*/
-}
-```
-
-Although this requires you to change the shape of `things` as you can only watch an object, not a string:
-
-```tsx
-interface iCounterList {
-  counters: iCounter[];
-  things: { value: string };
-}
-```
-
-You would need to change how `things` are passed in `mount` and used in `CounterList`.
-
-### Immutability
-
-So far we've covered reactivity where we change the data in place, but once you're working with real data you don't want the UI changing it. You can protect data from accidental modification using the `protect` helper:
-
-```tsx
-import { protect, watch, ComponentInstance } from 'wallace';
-
-class Hub {
-  /*...*/
-  constructor(
-    root: ComponentInstance<iCounterList>,
-    model: iCounterList
-  ) {
-    this.root = root;
-    this.counters = model.counters;
-    root.model = {
-      counters: protect(this.counters),
-      things: watch(model.things, () => root.part.things.update())
-    };
-  }
-  /*...*/
-}
-```
-
-> Clicking on the buttons now throws an error.
-
-You would then change the buttons in `Counter` to call methods on the `Hub` which save the data to the API before updating the component, which we won't show here.
-
-### Extending
-
-To better illustrate extending components, let's pull the total calculation out to a method on the component. It should be moved to the hub, but it helps our case for now:
-
-```tsx
-interface Methods {
-  total: () => number;
-}
-
-const CounterList: Takes<iCounterList, Hub, Methods> = (
-  { counters, things },
-  { self }
-) => (
-  <div>
-    <span part:things>Total {things.value}: </span>
-    <span>{self.total()}</span>
-    <Counter.repeat models={counters} />
-    <input type="text" bind={things.value} bind-on:keyup />
-  </div>
-);
-
-CounterList.methods = {
-  render(model) {
-    this.hub = new Hub(this, model);
-    this.update();
-  },
-  total() {
-    return this.model.counters.reduce((t, c) => t + c.count, 0);
-  }
-};
-```
-
-There's no escaping the need for an interface with component methods, but at least you don't need to add `render` and `update` as they are added in by `Takes`.
-
-We can extend the `CounterList` using the `extendComponent` helper, which inherits the base's methods, and lets us override them if needed:
-
-```tsx
-import { extendComponent } from 'wallace';
-
-const SpecialCounterList = extendComponent(CounterList);
-
-SpecialCounterList.methods.render = function () {
-  this.hub = new DifferentHub(this, model);
-  this.update();
-};
-```
-
-You can also specify a new component definition function as the 2nd argument:
-
-```tsx
-const SpecialCounterList = extendComponent(
-  CounterList,
-  ({ counters, things }, { self }) => (
-    <div>
-      <Counter.repeat models={counters} />
-      <span>Total: {self.total()}</span>
-    </div>
-  )
-);
-```
-
-> The plugin treats this as a special case, so stick to this exact format, e.g. don't pass a variable as the 2nd argument.
-
-You still inherit the methods, like `total` as before. But if you're going to do this kind of thing, you might want to use stubs.
-
-### Stubs
-
-Stubs let you implement parts of the DOM in derived components, or vice versa:
-
-```tsx
-const CounterList: Takes<iCounterList, Hub> = () => (
-  <div>
-    <stub.stats />
-    <stub.counters />
-  </div>
-);
-
-CounterList.stub = {
-  stats: (_, { self }) => (
-    <span>Total: {self.total()}</span>
-  ),
-  counters: ({ counters }) => (
-    <div>
-      <Counter.repeat models={counters} />
-    </div>
-  )
-);
-
-const HighestCounterList = extendComponent(CounterList);
-
-HighestCounterList.stub.stats = ({ counters }) => (
-  <span>Highest: {self.highest()}</span>
-);
-
-HighestCounterList.methods.highest = function () {
-  return Math.max(...this.model.counters.map(c => c.count))
-}
-```
-
-Component definitions inherit stubs much like prototype methods, and can override them, so `HighestCounterList` gets the same `counters` stub, but overrides the `stats` stub.
-
-A base component does not have to implement all the stubs it references, though this makes it an abstract component definition.
-
-A base component may also implement stubs it doesn't reference, and leave it to specific implementations to decide which it uses and where:
-
-```tsx
-const BaseCounterList = () => <div>OVERRIDE ME</div>;
-
-BaseCounterList.stub = {
-  highest: (_, { self }) => <span>Highest: {self.highest()}</span>,
-  total: (_, { self }) => <span>Total: {self.total()}</span>,
-  counters: ({ counters }) => (
-    <div>
-      <Counter.repeat models={counters} />
-    </div>
-  )
-};
-
-BaseCounterList.methods = {
-  total() {
-    return this.model.counters.reduce((t, c) => t + c.count, 0);
+  render(model, hub) {
+    console.log('rendering');
+    this.base.render.call(this, model, hub);
   },
   highest() {
     return Math.max(...this.model.counters.map((c) => c.count));
   }
 };
-
-const HighestCounterList = extendComponent(BaseCounterList, () => (
-  <div>
-    <stub.counters />
-    <hr />
-    <stub.highest />
-  </div>
-));
 ```
 
-> So long as the final component definition has an implementation (its own or inherited) for each stub it references, it will work.
-
-Stubs are a flexible way to organise reusable component skeletons or parts, which again, helps reduce duplication, errors and bundle size.
-
-Stubs accept `model` and `hub` and can be repeated like nested components:
+This sets them on the prototype, without removing the others. Use `self` from xargs to call methods from the JSX, and `Uses` to declare them in TypeScript:
 
 ```tsx
-const CounterList: Takes<iCounterList> = (counters) => (
+import type { Uses } from 'wallace';
+
+interface Methods {
+  highest(): number;
+}
+
+const CounterList: Uses<{ model: Controller; methods: Methods }> = (
+  ctrl,
+  { self }
+) => (
   <div>
-    <stub.stats />
-    <stub.counter.repeat models={counters} />
+    <span>Highest: {self.highest()}</span>
   </div>
 );
 ```
 
+This is how Wallace gives you freedom: everything a component does at run time is in a method you can override.
+
+### Extending
+
+`extendComponent` creates a component which inherits another one's methods, either keeping its JSX or replacing it:
+
+```tsx
+import { extendComponent } from 'wallace';
+
+const SpecialCounterList = extendComponent(CounterList);
+const CompactCounterList = extendComponent(CounterList, (ctrl) => (
+  <div>
+    <Counter.repeat models={ctrl.counters} />
+  </div>
+));
+```
+
+Stubs let a base component leave parts of its DOM for others to fill in:
+
+```tsx
+const Page = (_, { stub }) => (
+  <div>
+    <stub.header />
+    <stub.content />
+  </div>
+);
+
+Page.stub.header = () => <h1>My app</h1>;
+
+const HomePage = extendComponent(Page);
+HomePage.stub.content = () => <div>Welcome!</div>;
+```
+
+Stubs are inherited and can be overridden. So long as the component you render has every stub it uses, it works. In TypeScript, declare the stubs with `Uses` (see the tool tip).
+
 ### Router
 
-Wallace comes with a very basic built-in Router which detects changes to the URL hash. It is mounted like a component and configured by model.
+Wallace has a simple router which mounts components based on the URL hash. It is a component, which you mount with a list of routes:
 
 ```tsx
-import { mount, Router, route } from "wallace";
+import { mount, route, Router } from 'wallace';
 
-const routes = [
-  route("/counter/{start:int}", Counter, ({ args }) => (count: args.start))
-]
-mount("main", Router, {routes});
-```
-
-> Going to http://localhost:8080/#/counter/5 will display a counter set to 5.
-
-The 3rd argument to `route` is optional and converts the `RouteData` to model, which if omitted, will pass the object as-is. Here is `RouteData`:
-
-```tsx
-interface RouteData {
-  args: { [key: string]: any }; // args extracted from the hash
-  params: URLSearchParams; // Native URLSearchParams.
-  url: string;
-}
-```
-
-`route` also accepts a 4th argument which is a cleanup function that gets called when we navigate away from the page.
-
-You can also configure attributes for the `div` and a custom error handler for not found pages etc:
-
-```tsx
-import { createComponent } from 'wallace';
-
-const Error (message) => <div class="error">{message}</div>;
-
-mount("main", Router, {
-  atts: { id: "router", class: "danger" },
-  error: (error, router) => (router.mount(createComponent(Error, error.message)),
-  routes: []
+mount('main', Router, {
+  routes: [
+    route('', Home),
+    route('/counter/{start:int}', Counter, ({ args }) => ({
+      count: args.start
+    }))
+  ]
 });
 ```
+
+> Going to `#/counter/5` displays a counter set to 5.
+
+The third argument to `route` converts the route data (`args`, `params` and `url`) into the component's model, and may return a Promise. See the tool tip for more options, such as handling routes which don't match.
+
+### Learning more
+
+- Hover over the `wallace` import to see the full cheat sheet, and over any function or directive to see its docs.
+- Run your code through Babel (`npx babel src/index.tsx`) to see what it compiles to. The generated code is short and readable, and so is the [runtime](./packages/wallace/lib).
+- See the [examples](https://github.com/wallace-js/wallace/tree/master/examples) and the docs at [wallace.js.org](https://wallace.js.org).
+- If you use an AI coding agent, point it at `node_modules/wallace/AGENTS.md`, which explains how Wallace differs from React.
 
 ## Status
 
